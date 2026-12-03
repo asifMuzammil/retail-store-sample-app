@@ -1,0 +1,40 @@
+name: Build & Push UI to ECR (OIDC)
+
+    on:
+      push:
+        branches: [ main ]
+        paths:
+          - 'src/ui/**'
+          - '.github/workflows/build-ui.yml'
+      workflow_dispatch:
+
+    permissions:
+      id-token: write   # OIDC JWT token generate karne ke liye lazmi
+      contents: read
+
+    jobs:
+      build-and-push:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Checkout code
+            uses: actions/checkout@v4
+
+          - name: Configure AWS credentials (OIDC - Zero Keys!)
+            uses: aws-actions/configure-aws-credentials@v4
+            with:
+              role-to-assume: arn:aws:iam::235248622072:role/retail-eks-github-ecr-role
+              aws-region: us-east-1
+
+          - name: Login to Amazon ECR
+            id: login-ecr
+            uses: aws-actions/amazon-ecr-login@v2
+
+          - name: Build, tag, and push UI image to ECR
+            env:
+              ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+              ECR_REPOSITORY: retail-store-ui
+              IMAGE_TAG: ${{ github.sha }}
+            run: |
+              docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./src/ui
+              docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+              docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
